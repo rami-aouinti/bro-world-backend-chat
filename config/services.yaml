@@ -1,0 +1,103 @@
+# This file is the entry point to configure your own services.
+# Files in the packages/ subdirectory configure your dependencies.
+
+# Put parameters here that don't need to change on each machine where the app is deployed
+# https://symfony.com/doc/current/best_practices.html#use-parameters-for-application-configuration
+parameters:
+    locale: 'en'
+    app.notifications.email_sender: admin@localhost
+    api_media_base_url: '%env(API_MEDIA_BASE_URL)%'
+    akeneo_client_secret: '%env(resolve:AKENEO_CLIENT_SECRET)%'
+    mailjet_api_key: '%env(MAILJET_API_KEY)%'
+    mailjet_secret_key: '%env(MAILJET_SECRET_KEY)%'
+    mailjet_sender_email: '%env(MAILJET_SENDER_EMAIL)%'
+services:
+    # default configuration for services in *this* file
+    _defaults:
+        autowire: true      # Automatically injects dependencies in your services.
+        autoconfigure: true # Automatically registers your services as commands, event subscribers, etc.
+
+    # makes classes in src/ available to be used as services
+    # this creates a service per class whose id is the fully-qualified class name
+    App\:
+        resource: '../src/'
+        exclude:
+            - '../src/*/Infrastructure/DataFixtures/'
+            - '../src/DependencyInjection/'
+            - '../src/*/Domain/Entity/'
+            - '../src/*/Transport/EventListener/'
+            - '../src/Kernel.php'
+
+    app.serializer.normalizer.object.external_message:
+        class: Symfony\Component\Serializer\Normalizer\ObjectNormalizer
+        autoconfigure: false
+        arguments:
+            $nameConverter: '@serializer.name_converter.camel_case_to_snake_case'
+
+    app.serializer.denormalizer.array.external_message:
+        class: Symfony\Component\Serializer\Normalizer\ArrayDenormalizer
+        autoconfigure: false
+
+    app.serializer.normalizer.date_time.external_message:
+        class: Symfony\Component\Serializer\Normalizer\DateTimeNormalizer
+        autoconfigure: false
+        arguments:
+            - { datetime_format: 'Y-m-d H:i:s' }
+
+    app.serializer.encoder.json.external_message:
+        class: Symfony\Component\Serializer\Encoder\JsonEncoder
+        autoconfigure: false
+
+    app.serializer.external_message:
+        class: Symfony\Component\Serializer\Serializer
+        autoconfigure: false
+        arguments:
+            $normalizers:
+                - '@app.serializer.normalizer.date_time.external_message'
+                - '@app.serializer.normalizer.object.external_message'
+                - '@app.serializer.denormalizer.array.external_message'
+            $encoders:
+                - '@app.serializer.encoder.json.external_message'
+
+    # add more service definitions when explicit configuration is needed
+    # please note that last definitions always *replace* previous ones
+
+when@dev:
+    services:
+        _defaults:
+            autowire: true
+            autoconfigure: true
+
+        App\Tests\TestCase\:
+            resource: '../tests/TestCase/*'
+
+        App\Tests\Utils\:
+            resource: '../tests/Utils/*'
+
+        ProxyManager\Factory\AccessInterceptorValueHolderFactory:
+            class: ProxyManager\Factory\AccessInterceptorValueHolderFactory
+
+        doctrine.dbal.default_connection.stopwatch:
+            class: Doctrine\DBAL\Connection
+            decorates: doctrine.dbal.default_connection
+            factory: [ '@Bro\WorldCoreBundle\Application\Decorator\StopwatchDecorator', decorate ]
+            arguments: [ '@doctrine.dbal.default_connection.stopwatch.inner' ]
+
+        symfony.component.serializer.stopwatch:
+            class: Symfony\Component\Serializer\Serializer
+            decorates: serializer
+            factory: [ '@Bro\WorldCoreBundle\Application\Decorator\StopwatchDecorator', decorate ]
+            arguments: [ '@symfony.component.serializer.stopwatch.inner' ]
+
+when@test:
+    services:
+        _defaults:
+            autowire: true
+            autoconfigure: true
+            public: true
+
+        App\Tests\TestCase\:
+            resource: '../tests/TestCase/*'
+
+        App\Tests\Utils\:
+            resource: '../tests/Utils/*'
