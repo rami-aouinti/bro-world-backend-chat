@@ -66,15 +66,13 @@ class Message implements EntityInterface, Stringable
     ])]
     protected UuidInterface $userId;
 
-    #[ORM\Column(type: Types::TEXT)]
-    #[Assert\NotBlank(message: 'message.blank_content')]
-    #[Assert\Length(min: 1, minMessage: 'message.too_short_content')]
+    #[ORM\Column(type: Types::TEXT, nullable: true)]
     #[Groups([
         'Message',
         'Message_Show',
         self::SET_MESSAGE_INDEX,
     ])]
-    protected string $content;
+    protected ?string $content = null;
 
     #[ORM\Column(type: Types::STRING, length: 50)]
     #[Assert\NotBlank]
@@ -85,6 +83,46 @@ class Message implements EntityInterface, Stringable
         self::SET_MESSAGE_INDEX,
     ])]
     protected string $role;
+
+    #[ORM\Column(type: Types::STRING, nullable: true)]
+    #[Groups([
+        'Message',
+        'Message_Show',
+        self::SET_MESSAGE_INDEX,
+    ])]
+    protected ?string $mediaUrl = null;
+
+    #[ORM\Column(type: Types::STRING, nullable: true)]
+    #[Groups([
+        'Message',
+        'Message_Show',
+        self::SET_MESSAGE_INDEX,
+    ])]
+    protected ?string $mediaType = null;
+
+    #[ORM\Column(type: Types::STRING, nullable: true)]
+    #[Groups([
+        'Message',
+        'Message_Show',
+        self::SET_MESSAGE_INDEX,
+    ])]
+    protected ?string $attachmentUrl = null;
+
+    #[ORM\Column(type: Types::STRING, nullable: true)]
+    #[Groups([
+        'Message',
+        'Message_Show',
+        self::SET_MESSAGE_INDEX,
+    ])]
+    protected ?string $attachmentType = null;
+
+    #[ORM\ManyToOne(targetEntity: self::class)]
+    #[ORM\JoinColumn(name: 'reply_to_id', referencedColumnName: 'id', nullable: true, onDelete: 'SET NULL')]
+    #[Groups([
+        'Message',
+        'Message_Show',
+    ])]
+    protected ?self $replyTo = null;
 
     #[ORM\Column(type: Types::JSON, nullable: true)]
     #[Groups([
@@ -136,12 +174,12 @@ class Message implements EntityInterface, Stringable
         return $this;
     }
 
-    public function getContent(): string
+    public function getContent(): ?string
     {
         return $this->content;
     }
 
-    public function setContent(string $content): self
+    public function setContent(?string $content): self
     {
         $this->content = $content;
 
@@ -156,6 +194,66 @@ class Message implements EntityInterface, Stringable
     public function setRole(string $role): self
     {
         $this->role = $role;
+
+        return $this;
+    }
+
+    public function getMediaUrl(): ?string
+    {
+        return $this->mediaUrl;
+    }
+
+    public function setMediaUrl(?string $mediaUrl): self
+    {
+        $this->mediaUrl = $mediaUrl;
+
+        return $this;
+    }
+
+    public function getMediaType(): ?string
+    {
+        return $this->mediaType;
+    }
+
+    public function setMediaType(?string $mediaType): self
+    {
+        $this->mediaType = $mediaType;
+
+        return $this;
+    }
+
+    public function getAttachmentUrl(): ?string
+    {
+        return $this->attachmentUrl;
+    }
+
+    public function setAttachmentUrl(?string $attachmentUrl): self
+    {
+        $this->attachmentUrl = $attachmentUrl;
+
+        return $this;
+    }
+
+    public function getAttachmentType(): ?string
+    {
+        return $this->attachmentType;
+    }
+
+    public function setAttachmentType(?string $attachmentType): self
+    {
+        $this->attachmentType = $attachmentType;
+
+        return $this;
+    }
+
+    public function getReplyTo(): ?self
+    {
+        return $this->replyTo;
+    }
+
+    public function setReplyTo(?self $replyTo): self
+    {
+        $this->replyTo = $replyTo;
 
         return $this;
     }
@@ -180,6 +278,15 @@ class Message implements EntityInterface, Stringable
             'userId' => $this->getUserId()->toString(),
             'content' => $this->getContent(),
             'role' => $this->getRole(),
+            'mediaUrl' => $this->getMediaUrl(),
+            'mediaType' => $this->getMediaType(),
+            'attachmentUrl' => $this->getAttachmentUrl(),
+            'attachmentType' => $this->getAttachmentType(),
+            'replyTo' => $this->getReplyTo() ? [
+                'id' => $this->getReplyTo()->getId(),
+                'content' => $this->getReplyTo()->getContent(),
+                'userId' => $this->getReplyTo()->getUserId()->toString(),
+            ] : null,
             'metadata' => $this->getMetadata(),
             'createdAt' => $this->getCreatedAt()?->format('Y-m-d H:i:s'),
         ];

@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace App\Domain\Entity;
 
+use App\Domain\Enum\ConversationType;
 use Bro\WorldCoreBundle\Domain\Entity\Interfaces\EntityInterface;
 use Bro\WorldCoreBundle\Domain\Entity\Traits\Timestampable;
 use Bro\WorldCoreBundle\Domain\Entity\Traits\Uuid;
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\Common\Collections\Collection;
+use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
 use Ramsey\Uuid\Doctrine\UuidBinaryOrderedTimeType;
 use Ramsey\Uuid\UuidInterface;
@@ -23,6 +25,8 @@ use Throwable;
  */
 #[ORM\Entity]
 #[ORM\Table(name: 'conversations')]
+#[ORM\Index(columns: ['chat_id'], name: 'idx_chat')]
+#[ORM\Index(columns: ['type'], name: 'idx_type')]
 class Conversation implements EntityInterface, Stringable
 {
     use Timestampable;
@@ -48,15 +52,32 @@ class Conversation implements EntityInterface, Stringable
     ])]
     private UuidInterface $id;
 
-    #[ORM\Column(type: UuidBinaryOrderedTimeType::NAME)]
+    #[ORM\ManyToOne(targetEntity: Chat::class, inversedBy: 'conversations')]
+    #[ORM\JoinColumn(nullable: false, onDelete: 'CASCADE')]
     #[Groups([
         'Conversation',
         'Conversation_Show',
         self::SET_CONVERSATION_INDEX,
     ])]
-    protected UuidInterface $userId;
+    protected ?Chat $chat = null;
 
-    #[ORM\Column(type: 'string', length: 255, nullable: true)]
+    #[ORM\Column(type: Types::STRING, enumType: ConversationType::class)]
+    #[Groups([
+        'Conversation',
+        'Conversation_Show',
+        self::SET_CONVERSATION_INDEX,
+    ])]
+    protected ConversationType $type;
+
+    #[ORM\Column(type: UuidBinaryOrderedTimeType::NAME, nullable: true)]
+    #[Groups([
+        'Conversation',
+        'Conversation_Show',
+        self::SET_CONVERSATION_INDEX,
+    ])]
+    protected ?UuidInterface $createdBy = null;
+
+    #[ORM\Column(type: Types::STRING, length: 255, nullable: true)]
     #[Assert\Length(max: 255)]
     #[Groups([
         'Conversation',
@@ -64,6 +85,31 @@ class Conversation implements EntityInterface, Stringable
         self::SET_CONVERSATION_INDEX,
     ])]
     protected ?string $title = null;
+
+    #[ORM\Column(type: Types::TEXT, nullable: true)]
+    #[Groups([
+        'Conversation',
+        'Conversation_Show',
+        self::SET_CONVERSATION_INDEX,
+    ])]
+    protected ?string $description = null;
+
+    #[ORM\Column(type: Types::STRING, nullable: true)]
+    #[Groups([
+        'Conversation',
+        'Conversation_Show',
+        self::SET_CONVERSATION_INDEX,
+    ])]
+    protected ?string $avatar = null;
+
+    /**
+     * @var Collection<int, ConversationParticipant>
+     */
+    #[ORM\OneToMany(mappedBy: 'conversation', targetEntity: ConversationParticipant::class, cascade: ['persist', 'remove'], orphanRemoval: true)]
+    #[Groups([
+        'Conversation_Show',
+    ])]
+    private Collection $participants;
 
     /**
      * @var Collection<int, Message>
@@ -81,7 +127,9 @@ class Conversation implements EntityInterface, Stringable
     public function __construct()
     {
         $this->id = $this->createUuid();
+        $this->participants = new ArrayCollection();
         $this->messages = new ArrayCollection();
+        $this->type = ConversationType::DIRECT;
     }
 
     public function __toString(): string
@@ -94,14 +142,38 @@ class Conversation implements EntityInterface, Stringable
         return $this->id->toString();
     }
 
-    public function getUserId(): UuidInterface
+    public function getChat(): ?Chat
     {
-        return $this->userId;
+        return $this->chat;
     }
 
-    public function setUserId(UuidInterface $userId): self
+    public function setChat(?Chat $chat): self
     {
-        $this->userId = $userId;
+        $this->chat = $chat;
+
+        return $this;
+    }
+
+    public function getType(): ConversationType
+    {
+        return $this->type;
+    }
+
+    public function setType(ConversationType $type): self
+    {
+        $this->type = $type;
+
+        return $this;
+    }
+
+    public function getCreatedBy(): ?UuidInterface
+    {
+        return $this->createdBy;
+    }
+
+    public function setCreatedBy(?UuidInterface $createdBy): self
+    {
+        $this->createdBy = $createdBy;
 
         return $this;
     }
@@ -116,6 +188,81 @@ class Conversation implements EntityInterface, Stringable
         $this->title = $title;
 
         return $this;
+    }
+
+    public function getDescription(): ?string
+    {
+        return $this->description;
+    }
+
+    public function setDescription(?string $description): self
+    {
+        $this->description = $description;
+
+        return $this;
+    }
+
+    public function getAvatar(): ?string
+    {
+        return $this->avatar;
+    }
+
+    public function setAvatar(?string $avatar): self
+    {
+        $this->avatar = $avatar;
+
+        return $this;
+    }
+
+    /**
+     * @return Collection<int, ConversationParticipant>
+     */
+    public function getParticipants(): Collection
+    {
+        return $this->participants;
+    }
+
+    public function addParticipant(ConversationParticipant $participant): self
+    {
+        if (!$this->participants->contains($participant)) {
+            $this->participants->add($participant);
+            $participant->setConversation($this);
+        }
+
+        return $this;
+    }
+
+    public function removeParticipant(ConversationParticipant $participant): self
+    {
+        if ($this->participants->removeElement($participant)) {
+            if ($participant->getConversation() === $this) {
+                $participant->setConversation(null);
+            }
+        }
+
+        return $this;
+    }
+
+    public function isParticipant(UuidInterface $userId): bool
+    {
+        foreach ($this->participants as $participant) {
+            if ($participant->getUserId()->equals($userId)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    public function getParticipant(UuidInterface $userId): ?ConversationParticipant
+    {
+        foreach ($this->participants as $participant) {
+            if ($participant->getUserId()->equals($userId)) {
+                return $participant;
+            }
+        }
+
+        return null;
     }
 
     /**
@@ -147,15 +294,33 @@ class Conversation implements EntityInterface, Stringable
         return $this;
     }
 
+    public function isDirect(): bool
+    {
+        return $this->type === ConversationType::DIRECT;
+    }
+
+    public function isGroup(): bool
+    {
+        return $this->type === ConversationType::GROUP;
+    }
+
     public function toArray(): array
     {
         return [
             'id' => $this->getId(),
-            'userId' => $this->getUserId()->toString(),
+            'chatId' => $this->getChat()?->getId(),
+            'type' => $this->getType()->value,
             'title' => $this->getTitle(),
+            'description' => $this->getDescription(),
+            'avatar' => $this->getAvatar(),
+            'createdBy' => $this->getCreatedBy()?->toString(),
+            'participants' => array_map(
+                fn (ConversationParticipant $p) => $p->toArray(),
+                $this->getParticipants()->toArray()
+            ),
+            'messagesCount' => $this->getMessages()->count(),
             'createdAt' => $this->getCreatedAt()?->format('Y-m-d H:i:s'),
             'updatedAt' => $this->getUpdatedAt()?->format('Y-m-d H:i:s'),
-            'messagesCount' => $this->getMessages()->count(),
         ];
     }
 }

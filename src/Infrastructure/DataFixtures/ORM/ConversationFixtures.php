@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace App\Infrastructure\DataFixtures;
+namespace App\Infrastructure\DataFixtures\ORM;
 
 use App\Domain\Entity\Conversation;
 use App\Domain\Entity\Message;
