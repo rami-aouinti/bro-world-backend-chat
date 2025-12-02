@@ -6,10 +6,12 @@ namespace App\Transport\Controller\Frontend\Conversation;
 
 use App\Application\Service\Conversation\ConversationService;
 use Bro\WorldCoreBundle\Infrastructure\ValueObject\SymfonyUser;
+use Ramsey\Uuid\Uuid;
 use JsonException;
 use OpenApi\Attributes as OA;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Attribute\AsController;
 use Symfony\Component\Routing\Attribute\Route;
 use Throwable;
@@ -34,9 +36,23 @@ readonly class CreateConversationController
      * @throws Throwable
      */
     #[Route(path: '/v1/platform/conversation', name: 'conversation_create', methods: [Request::METHOD_POST])]
-    public function __invoke(SymfonyUser $symfonyUser, Request $request): JsonResponse
+    public function __invoke(Request $request, ?SymfonyUser $symfonyUser = null): JsonResponse
     {
-        $response = $this->conversationService->executeCreateConversationCommand($symfonyUser, $request);
+        $data = json_decode($request->getContent(), true, 512, JSON_THROW_ON_ERROR);
+
+        $userId = $data['userId'] ?? $symfonyUser?->getId();
+
+        if ($userId === null) {
+            return new JsonResponse(['error' => 'userId is required'], Response::HTTP_BAD_REQUEST);
+        }
+
+        try {
+            Uuid::fromString($userId);
+        } catch (Throwable) {
+            return new JsonResponse(['error' => 'Invalid userId format'], Response::HTTP_BAD_REQUEST);
+        }
+
+        $response = $this->conversationService->executeCreateConversationCommand($userId, $data);
 
         return new JsonResponse($response, JsonResponse::HTTP_CREATED);
     }

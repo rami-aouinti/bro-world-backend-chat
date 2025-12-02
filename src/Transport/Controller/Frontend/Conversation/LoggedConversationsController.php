@@ -13,6 +13,7 @@ use Psr\Cache\InvalidArgumentException;
 use Ramsey\Uuid\Uuid;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Attribute\AsController;
 use Symfony\Component\Routing\Attribute\Route;
 
@@ -36,19 +37,30 @@ readonly class LoggedConversationsController
      * @throws InvalidArgumentException
      */
     #[Route('/v1/platform/conversation', name: 'private_conversation_index', methods: [Request::METHOD_GET])]
-    public function __invoke(SymfonyUser $symfonyUser, Request $request): JsonResponse
+    public function __invoke(Request $request, ?SymfonyUser $symfonyUser = null): JsonResponse
     {
         $page = max(1, (int)$request->query->get('page', 1));
         $limit = (int)$request->query->get('limit', 10);
         $offset = ($page - 1) * $limit;
 
+        $userId = $request->query->get('userId') ?? $symfonyUser?->getId();
+
+        if ($userId === null) {
+            return new JsonResponse(['error' => 'userId is required'], Response::HTTP_BAD_REQUEST);
+        }
+
+        try {
+            $userUuid = Uuid::fromString($userId);
+        } catch (\Throwable) {
+            return new JsonResponse(['error' => 'Invalid userId format'], Response::HTTP_BAD_REQUEST);
+        }
+
         $result = $this->conversationCacheService->getConversations(
             $page,
             $limit,
-            function () use ($limit, $offset, $symfonyUser) {
-                $userId = Uuid::fromString($symfonyUser->getId());
-                $conversations = $this->conversationRepository->findByUserId($userId);
-                $total = $this->conversationRepository->countConversationsByUser($userId);
+            function () use ($limit, $offset, $userUuid, $page) {
+                $conversations = $this->conversationRepository->findByUserId($userUuid);
+                $total = $this->conversationRepository->countConversationsByUser($userUuid);
 
                 $data = array_map(
                     fn ($conversation) => $conversation->toArray(),
@@ -62,7 +74,7 @@ readonly class LoggedConversationsController
                     'limit' => $limit,
                 ];
             },
-            $symfonyUser->getId()
+            (string) $userUuid
         );
 
         return new JsonResponse($result);
